@@ -81,19 +81,23 @@
 
 | 字节偏移 | 位宽 | 类型 | 含义与编码公式 |
 | :--- | :--- | :--- | :--- |
-| `0..3` | 32-bit | `int32` / `uint32` | 质心居中后的定点坐标 $X = \operatorname{round}((x - c_x) \cdot 2^{p_x})$ |
-| `4..7` | 32-bit | `int32` / `uint32` | 质心居中后的定点坐标 $Y = \operatorname{round}((y - c_y) \cdot 2^{p_x})$ |
-| `8..11` | 32-bit | `int32` / `uint32` | 质心居中后的定点坐标 $Z = \operatorname{round}((z - c_z) \cdot 2^{p_x})$ |
-| `12..13` | 16-bit | `uint16` | 源粒子质量对数编码 $L(m_j) = \operatorname{round}\!\left((\log_2 m_j + 2p_x) \cdot 256\right)$（Q7.8 格式） |
+| `0..3` | 32-bit | `int32` / `uint32` | 质心居中后的定点坐标 $X = \mathrm{round}((x - c_x) \cdot 2^{p_x})$ |
+| `4..7` | 32-bit | `int32` / `uint32` | 质心居中后的定点坐标 $Y = \mathrm{round}((y - c_y) \cdot 2^{p_x})$ |
+| `8..11` | 32-bit | `int32` / `uint32` | 质心居中后的定点坐标 $Z = \mathrm{round}((z - c_z) \cdot 2^{p_x})$ |
+| `12..13` | 16-bit | `uint16` | 源粒子质量对数编码 $L(m_j) = \mathrm{round}\left((\log_2 m_j + 2p_x) \cdot 256\right)$（Q7.8 格式） |
 | `14..15` | 16-bit | `uint16` | 保留填充（置 `0x0000`） |
 
 其中盒长指数 $b = \lceil \log_2(\max(L_{\text{box}}, 16)) \rceil$，坐标指数 $p_x = 32 - b$（默认 $L_{\text{box}}=64 \implies p_x=26,\; 2p_x=52$）。软化参数 `EPS2_LOG` 编码为：
 
-$$\text{EPS2\_LOG} = \texttt{0x8000} \;\big|\; \left(\operatorname{round}\!\left(256 \cdot \log_2\!\left(\max((\epsilon \cdot 2^{p_x})^2,\, 1)\right)\right) \mathbin{\&} \texttt{0x7FFF}\right)$$
+```math
+\mathrm{EPS2LOG} = \mathrm{0x8000} \;\mathrm{OR}\; \left(\mathrm{round}\left(256 \cdot \log_2\left(\max((\epsilon \cdot 2^{p_x})^2,\, 1)\right)\right) \;\mathrm{AND}\; \mathrm{0x7FFF}\right)
+```
 
 当配置文件中 `scale_shift = 0` 时，上位机按粒子数自动选取防溢出移位量：
 
-$$S_{\text{shift}} = \operatorname{clamp}\!\left(18 + \operatorname{round}\!\left(\log_2\!\frac{\max(N, 1024)}{1024}\right),\; 20,\; 28\right)$$
+```math
+S_{\text{shift}} = \mathrm{clamp}\left(18 + \mathrm{round}\left(\log_2\!\frac{\max(N, 1024)}{1024}\right),\; 20,\; 28\right)
+```
 
 ### 3.3 输出结果格式（32 字节 / 粒子，小端）
 

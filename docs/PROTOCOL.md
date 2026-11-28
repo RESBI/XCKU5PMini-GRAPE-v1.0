@@ -81,19 +81,23 @@ Each particle occupies one 128-bit AXI beat:
 
 | Byte Offset | Width | Type | Definition & Quantization |
 | :--- | :--- | :--- | :--- |
-| `0..3` | 32-bit | `int32` / `uint32` | COM-centered fixed-point $X = \operatorname{round}((x - c_x) \cdot 2^{p_x})$ |
-| `4..7` | 32-bit | `int32` / `uint32` | COM-centered fixed-point $Y = \operatorname{round}((y - c_y) \cdot 2^{p_x})$ |
-| `8..11` | 32-bit | `int32` / `uint32` | COM-centered fixed-point $Z = \operatorname{round}((z - c_z) \cdot 2^{p_x})$ |
-| `12..13` | 16-bit | `uint16` | Source mass log $L(m_j) = \operatorname{round}\!\left((\log_2 m_j + 2p_x) \cdot 256\right)$ (Q7.8) |
+| `0..3` | 32-bit | `int32` / `uint32` | COM-centered fixed-point $X = \mathrm{round}((x - c_x) \cdot 2^{p_x})$ |
+| `4..7` | 32-bit | `int32` / `uint32` | COM-centered fixed-point $Y = \mathrm{round}((y - c_y) \cdot 2^{p_x})$ |
+| `8..11` | 32-bit | `int32` / `uint32` | COM-centered fixed-point $Z = \mathrm{round}((z - c_z) \cdot 2^{p_x})$ |
+| `12..13` | 16-bit | `uint16` | Source mass log $L(m_j) = \mathrm{round}\left((\log_2 m_j + 2p_x) \cdot 256\right)$ (Q7.8) |
 | `14..15` | 16-bit | `uint16` | Reserved padding (`0x0000`) |
 
 Here $b = \lceil \log_2(\max(L_{\text{box}}, 16)) \rceil$ and $p_x = 32 - b$ (for default $L_{\text{box}}=64$, $p_x=26$ and $2p_x=52$). Softening register `EPS2_LOG` is encoded as:
 
-$$\text{EPS2\_LOG} = \texttt{0x8000} \;\big|\; \left(\operatorname{round}\!\left(256 \cdot \log_2\!\left(\max((\epsilon \cdot 2^{p_x})^2,\, 1)\right)\right) \mathbin{\&} \texttt{0x7FFF}\right)$$
+```math
+\mathrm{EPS2LOG} = \mathrm{0x8000} \;\mathrm{OR}\; \left(\mathrm{round}\left(256 \cdot \log_2\left(\max((\epsilon \cdot 2^{p_x})^2,\, 1)\right)\right) \;\mathrm{AND}\; \mathrm{0x7FFF}\right)
+```
 
 When `gravity.scale_shift = 0`, the host automatically selects an overflow-safe shift:
 
-$$S_{\text{shift}} = \operatorname{clamp}\!\left(18 + \operatorname{round}\!\left(\log_2\!\frac{\max(N, 1024)}{1024}\right),\; 20,\; 28\right)$$
+```math
+S_{\text{shift}} = \mathrm{clamp}\left(18 + \mathrm{round}\left(\log_2\!\frac{\max(N, 1024)}{1024}\right),\; 20,\; 28\right)
+```
 
 ### 3.3 Output Force & Potential Record (32 Bytes / Particle, Little-Endian)
 

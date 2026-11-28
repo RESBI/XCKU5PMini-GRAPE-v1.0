@@ -12,7 +12,9 @@ This document details the gravitational physics model, 17-bit Logarithmic Number
 
 For a collisionless self-gravitating system of $N$ particles with Plummer softening length $\epsilon$, the gravitational acceleration $\mathbf{a}_i$ and potential $\phi_i$ acting on target particle $i$ ($i$-particle) due to all source particles $j$ ($j$-particles) are:
 
-$$\mathbf{a}_i = -G \sum_{j=1,\, j\ne i}^{N} m_j \frac{\mathbf{r}_i - \mathbf{r}_j}{\left(\|\mathbf{r}_i - \mathbf{r}_j\|^2 + \epsilon^2\right)^{3/2}}, \qquad \phi_i = -G \sum_{j=1,\, j\ne i}^{N} \frac{m_j}{\left(\|\mathbf{r}_i - \mathbf{r}_j\|^2 + \epsilon^2\right)^{1/2}}$$
+```math
+\mathbf{a}_i = -G \sum_{j=1,\, j\ne i}^{N} m_j \frac{\mathbf{r}_i - \mathbf{r}_j}{\left(\|\mathbf{r}_i - \mathbf{r}_j\|^2 + \epsilon^2\right)^{3/2}}, \qquad \phi_i = -G \sum_{j=1,\, j\ne i}^{N} \frac{m_j}{\left(\|\mathbf{r}_i - \mathbf{r}_j\|^2 + \epsilon^2\right)^{1/2}}
+```
 
 Standard Hénon dimensionless units ($G=1$, total mass $M=\sum m_j = 1$) are used. Let $\Delta\mathbf{r}_{ij} = (\Delta x, \Delta y, \Delta z) = \mathbf{r}_i - \mathbf{r}_j$ and $r_s^2 = \Delta x^2 + \Delta y^2 + \Delta z^2 + \epsilon^2$.
 
@@ -20,9 +22,11 @@ Standard Hénon dimensionless units ($G=1$, total mass $M=\sum m_j = 1$) are use
 
 To maximize dynamic range at minimal bit width without introducing extra dequantization rounding error, the host maps double-precision physical coordinates and masses to fixed-point integers using exact powers of two:
 
-$$X = \operatorname{round}\!\left(x \cdot 2^{p_x}\right) \in [-2^{31}, 2^{31}-1], \qquad M_j = \operatorname{round}\!\left(m_j \cdot 2^{p_m}\right)$$
+```math
+X = \mathrm{round}\left(x \cdot 2^{p_x}\right) \in [-2^{31}, 2^{31}-1], \qquad M_j = \mathrm{round}\left(m_j \cdot 2^{p_m}\right)
+```
 
-With the default box length $L_{\text{box}} = 64.0$, the host sets $p_x = 26$ and $p_m = 2p_x = 52$. This yields a spatial resolution of $2^{-26} \approx 1.49 \times 10^{-8}$ Hénon units and satisfies $m_{\text{scale}} / x_{\text{scale}}^2 = 2^{52} / (2^{26})^2 = 1$, so acceleration dequantization reduces to a pure exponent shift $2^{-\text{scale\_shift}}$ and potential dequantization reduces to $2^{-(\text{scale\_shift}+p_x)}$. Stage S1 performs modulo-$2^{32}$ two's-complement subtraction, natively supporting periodic boundary wrapping (or open boundaries when $L_{\text{box}}$ is much larger than the cluster radius and coordinates are COM-centered).
+With the default box length $L_{\text{box}} = 64.0$, the host sets $p_x = 26$ and $p_m = 2p_x = 52$. This yields a spatial resolution of $2^{-26} \approx 1.49 \times 10^{-8}$ Hénon units and satisfies $m_{\text{scale}} / x_{\text{scale}}^2 = 2^{52} / (2^{26})^2 = 1$, so acceleration dequantization reduces to a pure exponent shift $2^{-S_{\mathrm{shift}}}$ and potential dequantization reduces to $2^{-(S_{\mathrm{shift}}+p_x)}$. Stage S1 performs modulo-$2^{32}$ two's-complement subtraction, natively supporting periodic boundary wrapping (or open boundaries when $L_{\text{box}}$ is much larger than the cluster radius and coordinates are COM-centered).
 
 ---
 
@@ -32,11 +36,15 @@ With the default box length $L_{\text{box}} = 64.0$, the host sets $p_x = 26$ an
 
 Following the classic GRAPE-5 concept, the compute pipeline converts the multiplications, inverse square root, and divisions in $r_s^{-3/2}$ into additions, subtractions, and shifts in the log domain. Internally, values use a 17-bit LNS representation:
 
-$$\mathcal{L}(x) = \bigl\{\,\underbrace{s}_{1\text{b}},\; \underbrace{nz}_{1\text{b}},\; \underbrace{e[6:0]}_{7\text{b}},\; \underbrace{m[7:0]}_{8\text{b}}\,\bigr\}, \qquad |x| = \begin{cases} 0, & nz = 0, \\ 2^{\,e + m/256}, & nz = 1. \end{cases}$$
+```math
+\mathcal{L}(x) = \left\{\,\underbrace{s}_{1\text{b}},\; \underbrace{nz}_{1\text{b}},\; \underbrace{e[6:0]}_{7\text{b}},\; \underbrace{m[7:0]}_{8\text{b}}\,\right\}, \qquad |x| = \begin{cases} 0, & nz = 0, \\ 2^{\,e + m/256}, & nz = 1. \end{cases}
+```
 
 The unsigned log magnitude $L = e + m/256$ is stored in **Q7.8** format (7-bit integer exponent $e$, 8-bit fractional mantissa $m$). For any non-zero 32-bit displacement $\Delta x$, a Leading One Detector (LOD) finds $k = \lfloor \log_2 |\Delta x| \rfloor \in [0, 30]$, a barrel shifter normalizes $|\Delta x|$, and the 8 bits immediately following the leading one index a 256×8-bit unbiased LUT in `RAMB18E2`:
 
-$$\mathrm{LUT}_{\text{f2l}}[u] = \operatorname{round}\!\left(256 \cdot \log_2\!\left(1 + \frac{u + 0.5}{256}\right)\right)$$
+```math
+\mathrm{LUT}_{\text{f2l}}[u] = \mathrm{round}\left(256 \cdot \log_2\left(1 + \frac{u + 0.5}{256}\right)\right)
+```
 
 The $+0.5$ midpoint offset eliminates systematic negative truncation bias, reducing single-conversion RMS relative error to $\sigma_{\text{f2l}} \approx \frac{\ln 2}{\sqrt{12}\cdot 256} \approx 0.078\%$.
 
@@ -44,7 +52,9 @@ The $+0.5$ midpoint offset eliminates systematic negative truncation bias, reduc
 
 Squaring in LNS is an exact 1-bit left shift: $L(\Delta x^2) = 2 L(|\Delta x|) = L(|\Delta x|) \ll 1$. Summing positive terms uses the Gaussian logarithm identity for $A = \log_2 a$, $B = \log_2 b$, $M = \max(A, B)$, and $d = |A - B| \ge 0$:
 
-$$\log_2(2^A + 2^B) = M + \Phi(d), \qquad \Phi(d) \triangleq \log_2\!\left(1 + 2^{-d}\right)$$
+```math
+\log_2(2^A + 2^B) = M + \Phi(d), \qquad \Phi(d) \triangleq \log_2\left(1 + 2^{-d}\right)
+```
 
 In Q7.8 format (1 ULP $= 2^{-8}$), once $d \ge 8.0$, $\Phi(d) \le 2^{-8}/\ln 2$ and its relative contribution to the linear sum is below $2^{-8} \approx 0.39\%$. Therefore `rtl/grape_log_add.v` tabulates only $d \in [0, 8.0)$ (11-bit index $d_{\text{idx}} \in [0, 2047]$) in a single 2048×8-bit `RAMB18E2`; whenever `w_diff[14:11] != 4'd0`, the lookup output is masked to $\Phi(d) = 0$. A two-level binary tree (three `grape_log_add` instances) computes $L(r_s^2) = L((\Delta x^2 + \Delta y^2) + (\Delta z^2 + \epsilon^2))$.
 
@@ -52,13 +62,17 @@ In Q7.8 format (1 ULP $= 2^{-8}$), once $d \ge 8.0$, $\Phi(d) \le 2^{-8}/\ln 2$ 
 
 From $L(r_s^2)$, the force scalar and potential logarithms require only shifts and subtractions:
 
-$$L_c = L(m_j) - \left(L(r_s^2) + \left(L(r_s^2) \gg 1\right)\right), \qquad L_\phi = L(m_j) - \left(L(r_s^2) \gg 1\right)$$
+```math
+L_c = L(m_j) - \left(L(r_s^2) + \left(L(r_s^2) \gg 1\right)\right), \qquad L_\phi = L(m_j) - \left(L(r_s^2) \gg 1\right)
+```
 
-Component force logarithms are formed by a single addition with SRL-delayed coordinate logs, $L(|f_\alpha|) = L_c + L(|\Delta\alpha|)$ ($\alpha \in \{x,y,z\}$), with self-interaction ($i=j \iff \Delta x = \Delta y = \Delta z = 0$) explicitly masked to zero.
+Component force logarithms are formed by a single addition with SRL-delayed coordinate logs, $L(|f_\alpha|) = L_c + L(|\Delta\alpha|)$ ($\alpha = x, y, z$), with self-interaction ($i=j \iff \Delta x = \Delta y = \Delta z = 0$) explicitly masked to zero.
 
 Stage S6 converts the signed Q8.8 logarithm $L_{\text{in}} = e_s + m/256$ back into a 64-bit two's-complement integer for linear accumulation using the host-configured shift $S_{\text{shift}} \in [0, 63]$:
 
-$$\mathrm{fix\_mag} = \left\lfloor \mathrm{LUT}_{\text{l2f}}[m] \cdot 2^{\,e_s + S_{\text{shift}} - 9} \right\rfloor, \qquad \mathrm{LUT}_{\text{l2f}}[m] = \operatorname{round}\!\left(512 \cdot 2^{m/256}\right) \in [512, 1023]$$
+```math
+F_{\mathrm{mag}} = \left\lfloor \mathrm{LUT}_{\text{l2f}}[m] \cdot 2^{\,e_s + S_{\text{shift}} - 9} \right\rfloor, \qquad \mathrm{LUT}_{\text{l2f}}[m] = \mathrm{round}\left(512 \cdot 2^{m/256}\right) \in [512, 1023]
+```
 
 $\mathrm{LUT}_{\text{l2f}}$ is a Q1.9 256×10-bit `RAMB18E2` table; the barrel shifter includes underflow zeroing and overflow saturation before conditional 64-bit negation.
 
@@ -157,11 +171,15 @@ flowchart LR
 
 At 300 MHz (3.333 ns period), a single-cycle 64-bit `RAM32M` read-modify-write (8 cascaded CARRY8s + distributed RAM routing) does not meet timing on a `-1` part. Splitting accumulation across S7a $\to$ S7b $\to$ S7c reduces each critical path to 32 bits with a read-after-write (RAW) dependency window of:
 
-$$L_{\text{RAW}} = 2\text{ cycles}$$
+```math
+L_{\text{RAW}} = 2\text{ cycles}
+```
 
 Because each physical pipeline time-multiplexes $V = 8$ virtual target particles (`vmp_sel` $= 0,1,\dots,7$, holding each $j$-particle for 8 cycles), the revisit interval for any given `vmp_id` is:
 
-$$T_{\text{revisit}} = 8\text{ cycles} > L_{\text{RAW}} = 2\text{ cycles}$$
+```math
+T_{\text{revisit}} = 8\text{ cycles} > L_{\text{RAW}} = 2\text{ cycles}
+```
 
 This guarantees **zero RAW hazards with zero forwarding muxes and zero pipeline bubbles**, while enlarging the target batch to $64 \times 8 = 512$ particles and amortizing DDR4 writeback overhead by 8×.
 

@@ -12,7 +12,9 @@
 
 对于包含 $N$ 颗质点的无碰撞自引力系统，在 Plummer 软化长度 $\epsilon$ 下，第 $i$ 颗目标粒子（$i$-particle）受到其余所有源粒子（$j$-particle）的引力加速度 $\mathbf{a}_i$ 与引力势 $\phi_i$ 为：
 
-$$\mathbf{a}_i = -G \sum_{j=1,\, j\ne i}^{N} m_j \frac{\mathbf{r}_i - \mathbf{r}_j}{\left(\|\mathbf{r}_i - \mathbf{r}_j\|^2 + \epsilon^2\right)^{3/2}}, \qquad \phi_i = -G \sum_{j=1,\, j\ne i}^{N} \frac{m_j}{\left(\|\mathbf{r}_i - \mathbf{r}_j\|^2 + \epsilon^2\right)^{1/2}}$$
+```math
+\mathbf{a}_i = -G \sum_{j=1,\, j\ne i}^{N} m_j \frac{\mathbf{r}_i - \mathbf{r}_j}{\left(\|\mathbf{r}_i - \mathbf{r}_j\|^2 + \epsilon^2\right)^{3/2}}, \qquad \phi_i = -G \sum_{j=1,\, j\ne i}^{N} \frac{m_j}{\left(\|\mathbf{r}_i - \mathbf{r}_j\|^2 + \epsilon^2\right)^{1/2}}
+```
 
 采用标准 Hénon 无量纲单位（$G=1$，总质量 $M=\sum m_j = 1$）。记相对位移 $\Delta\mathbf{r}_{ij} = (\Delta x, \Delta y, \Delta z) = \mathbf{r}_i - \mathbf{r}_j$，软化平方距离 $r_s^2 = \Delta x^2 + \Delta y^2 + \Delta z^2 + \epsilon^2$。
 
@@ -20,9 +22,11 @@ $$\mathbf{a}_i = -G \sum_{j=1,\, j\ne i}^{N} m_j \frac{\mathbf{r}_i - \mathbf{r}
 
 为在最小位宽下兼顾高动态范围与无额外舍入的反量化，上位机采用严格二次幂缩放将双精度物理量映射到硬件定点数：
 
-$$X = \operatorname{round}\!\left(x \cdot 2^{p_x}\right) \in [-2^{31}, 2^{31}-1], \qquad M_j = \operatorname{round}\!\left(m_j \cdot 2^{p_m}\right)$$
+```math
+X = \mathrm{round}\left(x \cdot 2^{p_x}\right) \in [-2^{31}, 2^{31}-1], \qquad M_j = \mathrm{round}\left(m_j \cdot 2^{p_m}\right)
+```
 
-在默认盒长 $L_{\text{box}} = 64.0$ 下，取 $p_x = 26$、$p_m = 2p_x = 52$。此时空间坐标分辨率为 $2^{-26} \approx 1.49 \times 10^{-8}$ Hénon 单位，且满足 $m_{\text{scale}} / x_{\text{scale}}^2 = 2^{52} / (2^{26})^2 = 1$，使加速度反量化因子精确化简为纯移位 $2^{-\text{scale\_shift}}$，势能反量化因子为 $2^{-(\text{scale\_shift}+p_x)}$。硬件在第一级直接执行 32-bit 模 $2^{32}$ 二进制补码减法，天然支持周期边界折返（当 $L_{\text{box}}$ 远大于星团尺度并居中质心时等价于开放边界）。
+在默认盒长 $L_{\text{box}} = 64.0$ 下，取 $p_x = 26$、$p_m = 2p_x = 52$。此时空间坐标分辨率为 $2^{-26} \approx 1.49 \times 10^{-8}$ Hénon 单位，且满足 $m_{\text{scale}} / x_{\text{scale}}^2 = 2^{52} / (2^{26})^2 = 1$，使加速度反量化因子精确化简为纯移位 $2^{-S_{\mathrm{shift}}}$，势能反量化因子为 $2^{-(S_{\mathrm{shift}}+p_x)}$。硬件在第一级直接执行 32-bit 模 $2^{32}$ 二进制补码减法，天然支持周期边界折返（当 $L_{\text{box}}$ 远大于星团尺度并居中质心时等价于开放边界）。
 
 ---
 
@@ -32,11 +36,15 @@ $$X = \operatorname{round}\!\left(x \cdot 2^{p_x}\right) \in [-2^{31}, 2^{31}-1]
 
 经典 GRAPE-5 架构的核心在于将 $r_s^{-3/2}$ 所需的乘法、开方与除法转化为对数域的加减与移位。本工程在流水线内部使用 17-bit LNS 格式：
 
-$$\mathcal{L}(x) = \bigl\{\,\underbrace{s}_{1\text{b}},\; \underbrace{nz}_{1\text{b}},\; \underbrace{e[6:0]}_{7\text{b}},\; \underbrace{m[7:0]}_{8\text{b}}\,\bigr\}, \qquad |x| = \begin{cases} 0, & nz = 0, \\ 2^{\,e + m/256}, & nz = 1. \end{cases}$$
+```math
+\mathcal{L}(x) = \left\{\,\underbrace{s}_{1\text{b}},\; \underbrace{nz}_{1\text{b}},\; \underbrace{e[6:0]}_{7\text{b}},\; \underbrace{m[7:0]}_{8\text{b}}\,\right\}, \qquad |x| = \begin{cases} 0, & nz = 0, \\ 2^{\,e + m/256}, & nz = 1. \end{cases}
+```
 
 其中无符号对数幅值 $L = e + m/256$ 采用 **Q7.8** 定点格式（7 位整数指数 $e$，8 位小数尾数 $m$）。对于非零 32-bit 补码差值 $\Delta x$，设 $|\Delta x|$ 的最高有效位（LOD）位置为 $k = \lfloor \log_2 |\Delta x| \rfloor \in [0, 30]$，经桶形移位器左对齐后取紧随前导 1 之后的 8 位作为索引 $u \in [0, 255]$，查询 256×8-bit 无偏对数表：
 
-$$\mathrm{LUT}_{\text{f2l}}[u] = \operatorname{round}\!\left(256 \cdot \log_2\!\left(1 + \frac{u + 0.5}{256}\right)\right)$$
+```math
+\mathrm{LUT}_{\text{f2l}}[u] = \mathrm{round}\left(256 \cdot \log_2\left(1 + \frac{u + 0.5}{256}\right)\right)
+```
 
 引入 $+0.5$ 中点偏移可消除截断导致的系统性负偏置，使单次 Fix2Log 转换的均方根相对误差控制在 $\sigma_{\text{f2l}} \approx \frac{\ln 2}{\sqrt{12}\cdot 256} \approx 0.078\%$。
 
@@ -44,7 +52,9 @@ $$\mathrm{LUT}_{\text{f2l}}[u] = \operatorname{round}\!\left(256 \cdot \log_2\!\
 
 坐标平方在对数域退化为左移 1 位：$L(\Delta x^2) = 2 L(|\Delta x|) = L(|\Delta x|) \ll 1$。计算平方和 $r_s^2 = (\Delta x^2 + \Delta y^2) + (\Delta z^2 + \epsilon^2)$ 时，对两个正数的对数 $A = \log_2 a$、$B = \log_2 b$，令 $M = \max(A, B)$、$d = |A - B| \ge 0$，利用高斯对数恒等式：
 
-$$\log_2(2^A + 2^B) = M + \Phi(d), \qquad \Phi(d) \triangleq \log_2\!\left(1 + 2^{-d}\right)$$
+```math
+\log_2(2^A + 2^B) = M + \Phi(d), \qquad \Phi(d) \triangleq \log_2\left(1 + 2^{-d}\right)
+```
 
 在 Q7.8 格式下（1 ULP $= 2^{-8}$），当 $d \ge 8.0$ 时有 $\Phi(d) \le 2^{-8}/\ln 2$，其对真实和值的相对贡献小于 $2^{-8} \approx 0.39\%$。因此硬件仅对 $d \in [0, 8.0)$（11 位地址 $d_{\text{idx}} \in [0, 2047]$）在 1 块 `RAMB18E2` 中构建 2048×8-bit 查找表；当高位 `w_diff[14:11] != 4'd0` 时直接掩码输出 $\Phi(d)=0$。两级二叉树（共 3 个 `grape_log_add` 实例）即可完成四项平方和。
 
@@ -52,13 +62,17 @@ $$\log_2(2^A + 2^B) = M + \Phi(d), \qquad \Phi(d) \triangleq \log_2\!\left(1 + 2
 
 得到 $L(r_s^2)$ 后，引力标量因子与势能对数仅用移位与加减即可求得：
 
-$$L_c = L(m_j) - \left(L(r_s^2) + \left(L(r_s^2) \gg 1\right)\right), \qquad L_\phi = L(m_j) - \left(L(r_s^2) \gg 1\right)$$
+```math
+L_c = L(m_j) - \left(L(r_s^2) + \left(L(r_s^2) \gg 1\right)\right), \qquad L_\phi = L(m_j) - \left(L(r_s^2) \gg 1\right)
+```
 
-各方向力对数通过一次加法与 SRL 延迟对齐的坐标对数相加得到：$L(|f_\alpha|) = L_c + L(|\Delta\alpha|)$（$\alpha \in \{x,y,z\}$），同时对 $i=j$（$\Delta x = \Delta y = \Delta z = 0$）置位自作用掩码。
+各方向力对数通过一次加法与 SRL 延迟对齐的坐标对数相加得到：$L(|f_\alpha|) = L_c + L(|\Delta\alpha|)$（$\alpha = x, y, z$），同时对 $i=j$（$\Delta x = \Delta y = \Delta z = 0$）置位自作用掩码。
 
 最后，Stage S6 将有符号 Q8.8 对数 $L_{\text{in}} = e_s + m/256$ 还原为 64-bit 补码定点数进行线性累加。结合主机下发的全局移位参数 $S_{\text{shift}} \in [0, 63]$：
 
-$$\mathrm{fix\_mag} = \left\lfloor \mathrm{LUT}_{\text{l2f}}[m] \cdot 2^{\,e_s + S_{\text{shift}} - 9} \right\rfloor, \qquad \mathrm{LUT}_{\text{l2f}}[m] = \operatorname{round}\!\left(512 \cdot 2^{m/256}\right) \in [512, 1023]$$
+```math
+F_{\mathrm{mag}} = \left\lfloor \mathrm{LUT}_{\text{l2f}}[m] \cdot 2^{\,e_s + S_{\text{shift}} - 9} \right\rfloor, \qquad \mathrm{LUT}_{\text{l2f}}[m] = \mathrm{round}\left(512 \cdot 2^{m/256}\right) \in [512, 1023]
+```
 
 其中 $\mathrm{LUT}_{\text{l2f}}$ 为 Q1.9 格式 256×10-bit `RAMB18E2` 表，移位器内置下溢清零与上溢饱和钳位，再按符号位条件取反。
 
@@ -157,11 +171,15 @@ flowchart LR
 
 在 300 MHz（周期 $3.333\text{ ns}$）下，单周期完成 64-bit `RAM32M` 读-改-写（8 级 CARRY8 + 分布式 RAM 路由）难以闭合时序。将 64-bit 累加拆分为 S7a $\to$ S7b $\to$ S7c 后，单拍关键路径缩短为 32-bit 加法，其读后写（RAW）冒险窗口为：
 
-$$L_{\text{RAW}} = 2\text{ cycles}$$
+```math
+L_{\text{RAW}} = 2\text{ cycles}
+```
 
 由于每条物理流水线按时间复用承载 $V = 8$ 颗虚拟目标粒子（`vmp_sel` $= 0,1,\dots,7$ 循环轮转，每颗 $j$-particle 连续保持 8 拍），同一 `vmp_id` 再次进入 S7a 的复现周期为：
 
-$$T_{\text{revisit}} = 8\text{ cycles} > L_{\text{RAW}} = 2\text{ cycles}$$
+```math
+T_{\text{revisit}} = 8\text{ cycles} > L_{\text{RAW}} = 2\text{ cycles}
+```
 
 因此在无需任何前递旁路（forwarding）或停顿气泡的条件下，硬件严格保证 **零 RAW 数据冒险**，同时将单批处理容量扩大 8 倍（$64 \times 8 = 512$），把 DDR4 读回延迟摊薄 8 倍。
 
