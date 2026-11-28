@@ -127,7 +127,7 @@ sequenceDiagram
 
     H->>U: Read 0x00(ID), 0x04(VER), 0x0C(STATUS), 0x50(CAP)
     H->>D: H2C write all N i-particles → 0x0100_0000
-    loop For each J-Chunk (jOff = 0; jOff < N; jOff += 65536)
+    loop For each J-Chunk (jOff = 0 to N, step 65536)
         H->>D: H2C write jCnt j-particles → 0x0000_0000
         H->>U: Write 0x24(N_I), 0x28(jCnt), 0x2C..0x34(bases), 0x38(EPS2), 0x3C(SHIFT)
         H->>U: Dummy read 0x0C(STATUS) (settles 2-cycle r_param_bad check)
@@ -135,7 +135,7 @@ sequenceDiagram
         U->>F: Execute LOAD_J → Batch Loop (LOAD_I / RUN / DRAIN / WB)
         loop Poll STATUS (or await MSI-X)
             H->>U: Read 0x0C(STATUS)
-            Note over H: Abort if ERR_CODE != 0; exit loop when DONE == 1
+            Note over H: Abort if ERR_CODE != 0, exit loop when DONE == 1
         end
         H->>U: Read 0x48/0x4C(CYCLES), 0x44(CHECKSUM)
         H->>D: C2H read N × 32B results ← 0x1200_0000

@@ -127,7 +127,7 @@ sequenceDiagram
 
     H->>U: 读 0x00(ID), 0x04(VER), 0x0C(STATUS), 0x50(CAP)
     H->>D: H2C 写入全部 N 颗 i-particle → 0x0100_0000
-    loop 对每个 J-Chunk (jOff = 0; jOff < N; jOff += 65536)
+    loop 对每个 J-Chunk (jOff 从 0 到 N，步长 65536)
         H->>D: H2C 写入当前 jCnt 颗 j-particle → 0x0000_0000
         H->>U: 写 0x24(N_I), 0x28(jCnt), 0x2C..0x34(基址), 0x38(EPS2), 0x3C(SHIFT)
         H->>U: 读一次 0x0C(STATUS)（确保 2 拍参数校验稳定）
